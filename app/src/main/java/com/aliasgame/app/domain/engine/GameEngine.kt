@@ -3,6 +3,7 @@ package com.aliasgame.app.domain.engine
 import com.aliasgame.app.domain.model.GamePhase
 import com.aliasgame.app.domain.model.GameSettings
 import com.aliasgame.app.domain.model.GameState
+import com.aliasgame.app.domain.model.MILLIS_PER_SECOND
 import com.aliasgame.app.domain.model.RoundResult
 import com.aliasgame.app.domain.model.Team
 import com.aliasgame.app.domain.model.Word
@@ -11,6 +12,10 @@ import com.aliasgame.app.domain.repository.GameSessionSnapshot
 /**
  * Framework-free game rules: scoring, turn rotation, the countdown and the phase machine
  * described in [GamePhase].
+ *
+ * The engine does not read a clock. The caller measures how much time really passed and
+ * reports it with [advanceTime]; the remaining time is kept in milliseconds so that pausing in
+ * the middle of a second loses nothing.
  *
  * Every command is validated against the current phase and returns `false` (changing
  * nothing) when it is not allowed, so callers cannot drive the game into an invalid state.
@@ -33,7 +38,7 @@ class GameEngine private constructor(
     private var currentWord: Word? = null
     private var currentTeamIndex = 0
     private var turnScore = 0
-    private var timeRemaining = 0L
+    private var timeRemainingMillis = 0L
 
     val state: GameState
         get() = GameState(
@@ -41,7 +46,7 @@ class GameEngine private constructor(
             currentTeam = teams[currentTeamIndex],
             currentWord = currentWord,
             turnScore = turnScore,
-            timeRemaining = timeRemaining,
+            timeRemainingMillis = timeRemainingMillis,
             roundTime = settings.roundTime,
             teams = teams.toList(),
             roundResults = roundResults.toList(),
@@ -51,19 +56,20 @@ class GameEngine private constructor(
     /** READY_TO_START → RUNNING. Requires a word to explain. */
     fun startTurn(): Boolean {
         if (phase != GamePhase.READY_TO_START || currentWord == null) return false
-        timeRemaining = settings.roundTime
+        timeRemainingMillis = settings.roundTime * MILLIS_PER_SECOND
         phase = GamePhase.RUNNING
         return true
     }
 
     /**
-     * Advances the countdown by one second while RUNNING.
-     * @return `true` when this tick ran the time out and the game entered LAST_WORD.
+     * Counts [elapsedMillis] of real time off the countdown while RUNNING; ignored in any other
+     * phase and for negative values.
+     * @return `true` when this call ran the time out and the game entered LAST_WORD.
      */
-    fun tick(): Boolean {
-        if (phase != GamePhase.RUNNING) return false
-        timeRemaining = (timeRemaining - 1).coerceAtLeast(0)
-        if (timeRemaining == 0L) {
+    fun advanceTime(elapsedMillis: Long): Boolean {
+        if (phase != GamePhase.RUNNING || elapsedMillis < 0) return false
+        timeRemainingMillis = (timeRemainingMillis - elapsedMillis).coerceAtLeast(0)
+        if (timeRemainingMillis == 0L) {
             phase = GamePhase.LAST_WORD
             return true
         }
@@ -80,7 +86,7 @@ class GameEngine private constructor(
     /** PAUSED → RUNNING. */
     fun resume(): Boolean {
         if (phase != GamePhase.PAUSED) return false
-        phase = if (timeRemaining > 0) GamePhase.RUNNING else GamePhase.LAST_WORD
+        phase = if (timeRemainingMillis > 0) GamePhase.RUNNING else GamePhase.LAST_WORD
         return true
     }
 
@@ -106,7 +112,7 @@ class GameEngine private constructor(
 
         updateTeam(currentTeamIndex) { it + turnScore }
         turnScore = 0
-        timeRemaining = 0
+        timeRemainingMillis = 0
         currentTeamIndex = (currentTeamIndex + 1) % teams.size
 
         phase = if (isCycleComplete() && findWinners().isNotEmpty()) {
@@ -154,7 +160,7 @@ class GameEngine private constructor(
         settings = settings,
         language = language,
         packId = packId,
-        timeRemaining = timeRemaining,
+        timeRemainingMillis = timeRemainingMillis,
         phase = phase
     )
 
@@ -205,7 +211,7 @@ class GameEngine private constructor(
                 settings = settings,
                 language = language,
                 packId = packId,
-                timeRemaining = 0,
+                timeRemainingMillis = 0,
                 phase = GamePhase.READY_TO_START
             )
         }
@@ -214,7 +220,8 @@ class GameEngine private constructor(
          * Loads a game from [snapshot] with the pack's [words].
          *
          * A turn that was RUNNING when the snapshot was taken (e.g. before process death) is
-         * restored PAUSED so that no time is lost while the app was gone.
+         * restored PAUSED with the remaining time it was saved with, so that no time is lost
+         * while the app was gone.
          *
          * @throws IllegalArgumentException if the snapshot is internally inconsistent.
          */
@@ -229,12 +236,12 @@ class GameEngine private constructor(
                 currentWord = snapshot.currentWord
                 currentTeamIndex = snapshot.currentTeamIndex
                 turnScore = snapshot.currentScore
-                timeRemaining = snapshot.timeRemaining.coerceAtLeast(0)
+                timeRemainingMillis = snapshot.timeRemainingMillis.coerceAtLeast(0)
                 phase = when (snapshot.phase) {
                     GamePhase.RUNNING -> GamePhase.PAUSED
                     else -> snapshot.phase
                 }
-                if (phase == GamePhase.PAUSED && timeRemaining == 0L) phase = GamePhase.LAST_WORD
+                if (phase == GamePhase.PAUSED && timeRemainingMillis == 0L) phase = GamePhase.LAST_WORD
                 if (phase == GamePhase.READY_TO_START && currentWord == null) currentWord = drawNextWord()
             }
         }

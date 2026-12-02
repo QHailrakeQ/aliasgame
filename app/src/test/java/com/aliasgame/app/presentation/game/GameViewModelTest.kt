@@ -69,14 +69,22 @@ class GameViewModelTest {
     }
 
     private fun createViewModel() {
-        viewModel = GameViewModel(settingsRepository, wordsRepository, sessionRepository, wordStatsRepository)
+        // The countdown clock is the virtual time of the test scheduler, the same time that
+        // advanceTimeBy() moves and delay() waits for.
+        viewModel = GameViewModel(
+            settingsRepository,
+            wordsRepository,
+            sessionRepository,
+            wordStatsRepository,
+            testDispatcher.scheduler.timeSource
+        )
     }
 
-    private fun snapshot(phase: GamePhase, timeRemaining: Long) =
+    private fun snapshot(phase: GamePhase, timeRemainingMillis: Long) =
         GameEngine.newSession(listOf("Team 1", "Team 2"), defaultSettings, "EN", "easy").copy(
             currentWord = testWord,
             usedWords = listOf(testWord),
-            timeRemaining = timeRemaining,
+            timeRemainingMillis = timeRemainingMillis,
             phase = phase
         )
 
@@ -123,7 +131,7 @@ class GameViewModelTest {
 
     @Test
     fun `init with saved session restores word and stays paused`() = runTest {
-        restoreFrom(snapshot(GamePhase.RUNNING, timeRemaining = 30))
+        restoreFrom(snapshot(GamePhase.RUNNING, timeRemainingMillis = 30_000))
 
         val state = viewModel.uiState.value
         assertEquals(testWord, state.currentWord)
@@ -219,6 +227,65 @@ class GameViewModelTest {
         val state = viewModel.uiState.value
         assertTrue(state.isPaused)
         assertEquals(defaultSettings.roundTime - 5, state.timeRemaining)
+    }
+
+    @Test
+    fun `pausing and resuming many times in the middle of a second does not gain time`() = runTest {
+        startNewGame()
+        viewModel.onStartTimer()
+        runCurrent()
+
+        // With a fixed one-second delay every pause threw away the started second, so this
+        // used to freeze the countdown at the full round time.
+        repeat(20) {
+            advanceTimeBy(400)
+            viewModel.pauseGame()
+            viewModel.resumeGame()
+            runCurrent()
+        }
+        viewModel.pauseGame()
+        advanceUntilIdle()
+
+        val roundMillis = defaultSettings.roundTime * 1000
+        assertEquals(roundMillis - 20 * 400, sessionRepository.snapshotFlow.value?.timeRemainingMillis)
+        assertEquals(defaultSettings.roundTime - 8, viewModel.uiState.value.timeRemaining)
+    }
+
+    @Test
+    fun `a full turn lasts exactly the round time without drift`() = runTest {
+        startNewGame()
+        viewModel.onStartTimer()
+        runCurrent()
+
+        advanceTimeBy(defaultSettings.roundTime * 1000 - 1)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isTimerRunning)
+        assertEquals(1L, viewModel.uiState.value.timeRemaining)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isLastWordMode)
+        assertEquals(0L, viewModel.uiState.value.timeRemaining)
+    }
+
+    @Test
+    fun `ticks stay on whole seconds after a pause in the middle of a second`() = runTest {
+        startNewGame()
+        viewModel.onStartTimer()
+        runCurrent()
+        advanceTimeBy(1_300)
+        viewModel.pauseGame()
+        viewModel.resumeGame()
+        runCurrent()
+        assertEquals(defaultSettings.roundTime - 1, viewModel.uiState.value.timeRemaining)
+
+        // 58.7 s are left: the display changes to 58 after 0.7 s, not after a full second.
+        advanceTimeBy(699)
+        runCurrent()
+        assertEquals(defaultSettings.roundTime - 1, viewModel.uiState.value.timeRemaining)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(defaultSettings.roundTime - 2, viewModel.uiState.value.timeRemaining)
     }
 
     @Test
@@ -388,7 +455,7 @@ class GameViewModelTest {
 
     @Test
     fun `restoring a session on the ready screen shows the ready state`() = runTest {
-        restoreFrom(snapshot(GamePhase.READY_TO_START, timeRemaining = 0))
+        restoreFrom(snapshot(GamePhase.READY_TO_START, timeRemainingMillis = 0))
 
         val state = viewModel.uiState.value
         assertTrue(state.isReadyToStart)
@@ -398,7 +465,7 @@ class GameViewModelTest {
 
     @Test
     fun `restoring a session in last-word mode shows the last-word decision`() = runTest {
-        restoreFrom(snapshot(GamePhase.LAST_WORD, timeRemaining = 0))
+        restoreFrom(snapshot(GamePhase.LAST_WORD, timeRemainingMillis = 0))
 
         val state = viewModel.uiState.value
         assertFalse(state.isPaused)
@@ -407,7 +474,7 @@ class GameViewModelTest {
 
     @Test
     fun `restoring a session on round results allows the next team to start normally`() = runTest {
-        restoreFrom(snapshot(GamePhase.ROUND_REVIEW, timeRemaining = 0))
+        restoreFrom(snapshot(GamePhase.ROUND_REVIEW, timeRemainingMillis = 0))
         assertTrue(viewModel.uiState.value.isRoundOver)
 
         viewModel.startNextRound()
@@ -421,7 +488,7 @@ class GameViewModelTest {
 
     @Test
     fun `a restored paused turn resumes the countdown`() = runTest {
-        restoreFrom(snapshot(GamePhase.PAUSED, timeRemaining = 30))
+        restoreFrom(snapshot(GamePhase.PAUSED, timeRemainingMillis = 30_000))
 
         viewModel.resumeGame()
         runCurrent()
@@ -481,7 +548,7 @@ class GameViewModelTest {
 
         val saved = sessionRepository.snapshotFlow.value
         assertEquals(GamePhase.LAST_WORD, saved?.phase)
-        assertEquals(0L, saved?.timeRemaining)
+        assertEquals(0L, saved?.timeRemainingMillis)
     }
 
     @Test
@@ -489,18 +556,26 @@ class GameViewModelTest {
         startNewGame()
         viewModel.onStartTimer()
         runCurrent()
-        advanceTimeBy(3000)
+        advanceTimeBy(3_400)
         runCurrent()
 
         viewModel.onAppBackgrounded()
         advanceUntilIdle()
         // The process dies; a new screen is created from what was saved.
         val saved = requireNotNull(sessionRepository.snapshotFlow.value)
+        assertEquals(defaultSettings.roundTime * 1000 - 3_400, saved.timeRemainingMillis)
         restoreFrom(saved)
 
         val state = viewModel.uiState.value
         assertTrue(state.isPaused)
         assertEquals(defaultSettings.roundTime - 3, state.timeRemaining)
+
+        // The started second is not lost: 0.6 s after resuming the display moves on.
+        viewModel.resumeGame()
+        runCurrent()
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(defaultSettings.roundTime - 4, viewModel.uiState.value.timeRemaining)
     }
 
     // --- App lifecycle -------------------------------------------------------------------
@@ -613,6 +688,24 @@ class GameViewModelTest {
     }
 
     @Test
+    fun `running out of time ends the turn exactly once`() = runTest {
+        startNewGame()
+        val sounds = collectSounds()
+        viewModel.onStartTimer()
+        runCurrent()
+
+        // The pause comes at the very moment the time runs out, before the tick loop wakes up.
+        advanceTimeBy(defaultSettings.roundTime * 1000)
+        viewModel.pauseGame()
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isLastWordMode)
+        assertEquals(1, sounds.count { it == GameSound.TIMER_END })
+        assertEquals(GamePhase.LAST_WORD, sessionRepository.snapshotFlow.value?.phase)
+    }
+
+    @Test
     fun `answers play the correct and skip sounds`() = runTest {
         startNewGame(words = List(3) { Word("Word $it", "easy") })
         val sounds = collectSounds()
@@ -645,7 +738,7 @@ class GameViewModelTest {
 
     @Test
     fun `the last word plays the correct sound when a team earned it`() = runTest {
-        restoreFrom(snapshot(GamePhase.LAST_WORD, timeRemaining = 0))
+        restoreFrom(snapshot(GamePhase.LAST_WORD, timeRemainingMillis = 0))
         val sounds = collectSounds()
 
         viewModel.onFinalWordProcessed(winnerTeamId = "1")
@@ -656,7 +749,7 @@ class GameViewModelTest {
 
     @Test
     fun `the last word plays the skip sound when nobody earned it`() = runTest {
-        restoreFrom(snapshot(GamePhase.LAST_WORD, timeRemaining = 0))
+        restoreFrom(snapshot(GamePhase.LAST_WORD, timeRemainingMillis = 0))
         val sounds = collectSounds()
 
         viewModel.onFinalWordProcessed(winnerTeamId = null)
@@ -667,7 +760,7 @@ class GameViewModelTest {
 
     @Test
     fun `finishing the game plays only the victory sound`() = runTest {
-        val lastTeamOfCycle = snapshot(GamePhase.LAST_WORD, timeRemaining = 0).let { snapshot ->
+        val lastTeamOfCycle = snapshot(GamePhase.LAST_WORD, timeRemainingMillis = 0).let { snapshot ->
             snapshot.copy(
                 currentTeamIndex = snapshot.teams.lastIndex,
                 teams = snapshot.teams.map { if (it.id == "1") it.copy(score = defaultSettings.targetScore) else it }
