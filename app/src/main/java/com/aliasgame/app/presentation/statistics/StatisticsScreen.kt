@@ -41,6 +41,7 @@ fun StatisticsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .padding(horizontal = GameSpacing.screenHorizontal)
         ) {
             PartyScreenHeader(

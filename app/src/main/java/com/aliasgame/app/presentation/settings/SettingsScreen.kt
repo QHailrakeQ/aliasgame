@@ -54,6 +54,7 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .padding(horizontal = GameSpacing.screenHorizontal)
                 .verticalScroll(rememberScrollState())
         ) {

@@ -102,6 +102,7 @@ fun GameScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .padding(horizontal = 24.dp)
                 // While an overlay covers the game, hide the controls underneath from
                 // accessibility services as well, not only from touch.

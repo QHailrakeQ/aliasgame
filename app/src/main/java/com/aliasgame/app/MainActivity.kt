@@ -1,6 +1,9 @@
 package com.aliasgame.app
 
+import android.graphics.Color
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
@@ -44,6 +47,14 @@ class MainActivity : AppCompatActivity() {
         val splashScreen = installSplashScreen()
         
         super.onCreate(savedInstanceState)
+
+        // The app draws behind the system bars (required from targetSdk 35); every screen pads
+        // its content with the safe-drawing insets. The bars stay transparent with light icons
+        // because every style of the game is dark, whatever the system theme is.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
 
         // Reading the stored style takes a few milliseconds; keeping the splash screen until
         // then avoids flashing the default style before the chosen one.

@@ -94,14 +94,18 @@ fun SetupScreen(
         }
     }
 
+    // The background fills the whole window behind the system bars; the scaffold pads the
+    // content and places the snackbar inside the safe area, above the keyboard too.
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = Color.Transparent
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.safeDrawing
     ) { padding ->
-        PartyBackground(modifier = Modifier.padding(padding)) {
+        PartyBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(padding)
                 .padding(horizontal = GameSpacing.screenHorizontal)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(GameSpacing.section)

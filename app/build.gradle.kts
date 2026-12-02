@@ -17,7 +17,8 @@ android {
     defaultConfig {
         applicationId = "com.aliasgame.app"
         minSdk = 24
-        targetSdk = 34
+        // Google Play requires API 36 for new apps and updates since August 31, 2026.
+        targetSdk = 36
         versionCode = 2
         versionName = "1.1"
 
