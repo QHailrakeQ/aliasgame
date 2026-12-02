@@ -129,7 +129,7 @@ git tag v1.2 && git push origin v1.2   # publishes release 1.2
 
 <table>
   <tr>
-    <td align="center"><strong>Ready to start</strong><br><img src="docs/strating-game-screen.jpg" alt="Ready screen before a team's turn" width="180"></td>
+    <td align="center"><strong>Ready to start</strong><br><img src="docs/starting-game-screen.jpg" alt="Ready screen before a team's turn" width="180"></td>
     <td align="center"><strong>Last word</strong><br><img src="docs/last-word-screen.jpg" alt="Last-word team decision when the timer expires" width="180"></td>
     <td align="center"><strong>Round results</strong><br><img src="docs/end-round-screen.jpg" alt="Round scores and reviewable word results" width="180"></td>
     <td align="center"><strong>Game winner</strong><br><img src="docs/finish-game-screen.jpg" alt="Final game result" width="180"></td>
