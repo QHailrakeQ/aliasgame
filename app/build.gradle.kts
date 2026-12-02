@@ -1,9 +1,40 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.hilt)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.ksp)
+}
+
+/**
+ * The upload key for Google Play. Locally it is read from keystore.properties in the project
+ * root (git-ignored, see keystore.properties.example); in CI from environment variables that the
+ * release workflow fills from GitHub Secrets. The key and its passwords are never committed.
+ */
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use(::load)
+}
+
+fun releaseSigningValue(property: String, environmentVariable: String): String? =
+    keystoreProperties.getProperty(property) ?: System.getenv(environmentVariable)
+
+val releaseStoreFile = releaseSigningValue("storeFile", "ALIAS_KEYSTORE_FILE")
+val releaseStorePassword = releaseSigningValue("storePassword", "ALIAS_KEYSTORE_PASSWORD")
+val releaseKeyAlias = releaseSigningValue("keyAlias", "ALIAS_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningValue("keyPassword", "ALIAS_KEY_PASSWORD")
+val hasReleaseKey = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+    .all { !it.isNullOrBlank() }
+
+// The release workflow sets this so that a missing key fails the build instead of producing a
+// debug-signed APK.
+if (System.getenv("ALIAS_REQUIRE_RELEASE_SIGNING") == "true" && !hasReleaseKey) {
+    throw GradleException(
+        "Release signing is required, but the keystore is incomplete. Set ALIAS_KEYSTORE_FILE, " +
+            "ALIAS_KEYSTORE_PASSWORD, ALIAS_KEY_ALIAS and ALIAS_KEY_PASSWORD."
+    )
 }
 
 android {
@@ -31,8 +62,28 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // Without the upload key (a contributor's machine, the pull request checks) the
+            // release build is signed with the debug key, so it can still be built, installed
+            // and tested. Such an APK cannot be uploaded to Google Play.
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.info("No release key configured: the release build is signed with the debug key.")
+                signingConfigs.getByName("debug")
+            }
             // R8 shrinks and optimizes the code; resource shrinking then drops the resources
             // that no remaining code refers to.
             isMinifyEnabled = true
