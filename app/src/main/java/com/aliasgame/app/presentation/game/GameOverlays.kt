@@ -65,7 +65,7 @@ fun FinalWordDialog(
     onTeamSelected: (String?) -> Unit,
     onRequestExit: () -> Unit
 ) {
-    AlertDialog(
+    BasicAlertDialog(
         onDismissRequest = onRequestExit,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,

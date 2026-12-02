@@ -8,7 +8,11 @@ plugins {
 
 android {
     namespace = "com.aliasgame.app"
-    compileSdk = 35
+    // The APIs the code compiles against; current AndroidX libraries need 37.1. The runtime
+    // behavior is chosen by targetSdk below.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.aliasgame.app"
@@ -81,7 +85,7 @@ dependencies {
 
     // Hilt
     implementation(libs.hilt.android)
-    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     ksp(libs.hilt.compiler)
 
     // Serialization
@@ -90,7 +94,6 @@ dependencies {
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.turbine)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestUtil(libs.androidx.test.orchestrator)

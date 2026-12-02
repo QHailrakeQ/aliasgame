@@ -21,7 +21,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.aliasgame.app.presentation.home.HomeScreen
 import com.aliasgame.app.presentation.rules.RulesScreen
 import com.aliasgame.app.presentation.settings.SettingsScreen
