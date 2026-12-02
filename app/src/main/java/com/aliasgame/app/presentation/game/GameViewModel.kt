@@ -9,9 +9,8 @@ import com.aliasgame.app.domain.model.RoundResult
 import com.aliasgame.app.domain.repository.GameSessionRepository
 import com.aliasgame.app.domain.repository.SettingsRepository
 import com.aliasgame.app.domain.repository.WordStatsRepository
-import com.aliasgame.app.domain.repository.WordsRepository
+import com.aliasgame.app.domain.usecase.GetWordsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -51,7 +50,7 @@ import kotlin.time.TimeSource
 @HiltViewModel
 class GameViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
-    private val wordsRepository: WordsRepository,
+    private val getWords: GetWordsUseCase,
     private val sessionRepository: GameSessionRepository,
     private val wordStatsRepository: WordStatsRepository,
     private val timeSource: TimeSource
@@ -90,14 +89,10 @@ class GameViewModel @Inject constructor(
 
     private suspend fun loadSession() {
         val snapshot = sessionRepository.sessionSnapshot.first()
-        val loadedEngine = try {
-            snapshot?.let { GameEngine.restore(it, wordsRepository.getWords(it.language, it.packId)) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Missing word pack or an inconsistent snapshot: the game cannot be continued.
-            null
-        }
+        // A missing or empty word pack, or an inconsistent snapshot: the game cannot continue.
+        val loadedEngine = snapshot?.let { saved ->
+            getWords(saved.language, saved.packId).mapCatching { words -> GameEngine.restore(saved, words) }
+        }?.getOrNull()
         if (loadedEngine == null) {
             clearSessionAndNavigate(GameUiEffect.NavigateBack)
             return

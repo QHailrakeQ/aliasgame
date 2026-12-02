@@ -11,6 +11,7 @@ import com.aliasgame.app.domain.repository.GameSessionSnapshot
 import com.aliasgame.app.domain.repository.SettingsRepository
 import com.aliasgame.app.domain.repository.WordStatsRepository
 import com.aliasgame.app.domain.repository.WordsRepository
+import com.aliasgame.app.domain.usecase.GetWordsUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -73,7 +74,7 @@ class GameViewModelTest {
         // advanceTimeBy() moves and delay() waits for.
         viewModel = GameViewModel(
             settingsRepository,
-            wordsRepository,
+            GetWordsUseCase(wordsRepository),
             sessionRepository,
             wordStatsRepository,
             testDispatcher.scheduler.timeSource
@@ -143,28 +144,16 @@ class GameViewModelTest {
     // --- Timer ---------------------------------------------------------------------------
 
     @Test
-    fun `onStartTimer without current word does not start timer`() = runTest {
-        startNewGame(words = emptyList())
-        assertNull(viewModel.uiState.value.currentWord)
+    fun `a game whose word pack is empty is closed instead of shown without a word`() = runTest {
+        wordsRepository.wordsResult = emptyList()
+        sessionRepository.snapshotFlow.value =
+            GameEngine.newSession(listOf("Team 1", "Team 2"), defaultSettings, "EN", "easy")
+        createViewModel()
+        val navigation = async { viewModel.uiEffect.first() }
+        advanceUntilIdle()
 
-        viewModel.onStartTimer()
-        runCurrent()
-        advanceTimeBy(2000)
-        runCurrent()
-
-        assertFalse(viewModel.uiState.value.isTimerRunning)
-    }
-
-    @Test
-    fun `resumeGame without current word does not start timer`() = runTest {
-        startNewGame(words = emptyList())
-
-        viewModel.resumeGame()
-        runCurrent()
-        advanceTimeBy(2000)
-        runCurrent()
-
-        assertFalse(viewModel.uiState.value.isTimerRunning)
+        assertEquals(GameUiEffect.NavigateBack, navigation.await())
+        assertNull(sessionRepository.snapshotFlow.value)
     }
 
     @Test

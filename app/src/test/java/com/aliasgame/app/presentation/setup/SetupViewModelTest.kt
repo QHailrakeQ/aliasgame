@@ -8,9 +8,7 @@ import com.aliasgame.app.domain.repository.SettingsRepository
 import com.aliasgame.app.domain.repository.WordsRepository
 import com.aliasgame.app.domain.repository.GameSessionRepository
 import com.aliasgame.app.domain.repository.GameSessionSnapshot
-import com.aliasgame.app.domain.usecase.GetPacksUseCase
 import com.aliasgame.app.domain.usecase.GetWordsUseCase
-import com.aliasgame.app.domain.usecase.SaveSettingsUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,19 +44,8 @@ class SetupViewModelTest {
         wordsRepository = FakeWordsRepository()
         sessionRepository = FakeGameSessionRepository()
         
-        val getWordsUseCase = GetWordsUseCase(wordsRepository)
-        val getPacksUseCase = GetPacksUseCase(wordsRepository)
-        val saveSettingsUseCase = SaveSettingsUseCase(settingsRepository)
+        viewModel = createViewModel()
 
-        viewModel = SetupViewModel(
-            wordsRepository,
-            settingsRepository,
-            sessionRepository,
-            getWordsUseCase,
-            getPacksUseCase,
-            saveSettingsUseCase
-        )
-        
         viewModel.onTeamNamePoolChanged(namePool)
         // Ensure init block collectors process initial repository values
         testDispatcher.scheduler.runCurrent()
@@ -67,6 +54,26 @@ class SetupViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    private fun createViewModel() = SetupViewModel(
+        wordsRepository,
+        settingsRepository,
+        sessionRepository,
+        GetWordsUseCase(wordsRepository)
+    )
+
+    @Test
+    fun `a failing category load shows the error state and keeps the screen usable`() = runTest {
+        wordsRepository.packsError = java.io.IOException("asset missing")
+        viewModel = createViewModel()
+        val effect = async { viewModel.uiEffect.first() }
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.hasPacksLoadError)
+        assertFalse(state.isLoadingPacks)
+        assertEquals(SetupUiEffect.ShowError("asset missing"), effect.await())
     }
 
     @Test
@@ -106,13 +113,7 @@ class SetupViewModelTest {
         settingsRepository.targetScoreFlow.value = 5
         
         // Re-initialize viewmodel to trigger collect with new values
-        val getWordsUseCase = GetWordsUseCase(wordsRepository)
-        val getPacksUseCase = GetPacksUseCase(wordsRepository)
-        val saveSettingsUseCase = SaveSettingsUseCase(settingsRepository)
-        viewModel = SetupViewModel(
-            wordsRepository, settingsRepository, sessionRepository,
-            getWordsUseCase, getPacksUseCase, saveSettingsUseCase
-        )
+        viewModel = createViewModel()
         
         advanceUntilIdle()
         
@@ -286,8 +287,11 @@ class SetupViewModelTest {
         var words: List<Word> = emptyList()
         override suspend fun getWords(language: String, packId: String): List<Word> = words
         override suspend fun getLanguages(): List<String> = listOf("EN", "UA")
-        override suspend fun getPacks(language: String): List<WordPack> =
-            listOf(WordPack("Easy", 10), WordPack("Medium", 10), WordPack("Hard", 10))
+        var packsError: Exception? = null
+        override suspend fun getPacks(language: String): List<WordPack> {
+            packsError?.let { throw it }
+            return listOf(WordPack("Easy", 10), WordPack("Medium", 10), WordPack("Hard", 10))
+        }
     }
 
     class FakeGameSessionRepository : GameSessionRepository {

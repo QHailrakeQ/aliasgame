@@ -8,11 +8,10 @@ import com.aliasgame.app.domain.model.TeamNames
 import com.aliasgame.app.domain.repository.GameSessionRepository
 import com.aliasgame.app.domain.repository.SettingsRepository
 import com.aliasgame.app.domain.repository.WordsRepository
-import com.aliasgame.app.domain.usecase.GetPacksUseCase
 import com.aliasgame.app.domain.usecase.EmptyWordPackException
 import com.aliasgame.app.domain.usecase.GetWordsUseCase
-import com.aliasgame.app.domain.usecase.SaveSettingsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -32,12 +31,10 @@ import kotlin.math.roundToLong
  */
 @HiltViewModel
 class SetupViewModel @Inject constructor(
-    private val repository: WordsRepository,
+    private val wordsRepository: WordsRepository,
     private val settingsRepository: SettingsRepository,
     private val sessionRepository: GameSessionRepository,
-    private val getWordsUseCase: GetWordsUseCase,
-    private val getPacksUseCase: GetPacksUseCase,
-    private val saveSettingsUseCase: SaveSettingsUseCase
+    private val getWordsUseCase: GetWordsUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SetupUiState())
@@ -111,7 +108,7 @@ class SetupViewModel @Inject constructor(
         if (_uiState.value.roundTime == normalizedTime) return
         
         _uiState.update { it.copy(roundTime = normalizedTime) }
-        debounceSettingsSave { saveSettingsUseCase.saveRoundTime(normalizedTime) }
+        debounceSettingsSave { settingsRepository.saveRoundTime(normalizedTime) }
     }
 
     fun onTargetScoreChanged(newScore: Int) {
@@ -119,7 +116,7 @@ class SetupViewModel @Inject constructor(
         if (_uiState.value.targetScore == normalizedScore) return
 
         _uiState.update { it.copy(targetScore = normalizedScore) }
-        debounceSettingsSave { saveSettingsUseCase.saveTargetScore(normalizedScore) }
+        debounceSettingsSave { settingsRepository.saveTargetScore(normalizedScore) }
     }
 
     private fun normalizeRoundTime(value: Long): Long =
@@ -177,7 +174,7 @@ class SetupViewModel @Inject constructor(
         val updated: List<String> = change(current.toMutableList())
         if (updated == current) return
         _uiState.update { it.copy(teamNames = updated) }
-        debounceSettingsSave { saveSettingsUseCase.saveTeamNames(updated) }
+        debounceSettingsSave { settingsRepository.saveTeamNames(updated) }
     }
 
     /**
@@ -203,7 +200,7 @@ class SetupViewModel @Inject constructor(
 
     fun onPackSelected(packId: String) {
         _uiState.update { it.copy(selectedPack = packId) }
-        viewModelScope.launch { saveSettingsUseCase.savePack(packId) }
+        viewModelScope.launch { settingsRepository.savePack(packId) }
     }
 
     private fun debounceSettingsSave(action: suspend () -> Unit) {
@@ -220,7 +217,14 @@ class SetupViewModel @Inject constructor(
             it.copy(isLoadingPacks = true, hasPacksLoadError = false)
         }
         packsJob = viewModelScope.launch {
-            getPacksUseCase(language)
+            val packs = try {
+                Result.success(wordsRepository.getPacks(language))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            packs
                 .onSuccess { availablePacks ->
                     _uiState.update { state ->
                         val nextPack = if (availablePacks.none { it.id == state.selectedPack }) {
@@ -256,13 +260,7 @@ class SetupViewModel @Inject constructor(
             getWordsUseCase(
                 language = _uiState.value.selectedLanguage,
                 packId = _uiState.value.selectedPack
-            ).onSuccess { words ->
-                if (words.isEmpty()) {
-                    _uiState.update { it.copy(isLoading = false) }
-                    _uiEffect.send(SetupUiEffect.ShowNoWordsAvailable)
-                    return@onSuccess
-                }
-
+            ).onSuccess {
                 val state = _uiState.value
                 // The game screen loads its engine from this session, exactly as it does after
                 // process death, so starting and restoring a game share one code path.

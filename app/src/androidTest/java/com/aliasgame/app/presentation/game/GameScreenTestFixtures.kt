@@ -10,6 +10,7 @@ import com.aliasgame.app.domain.repository.GameSessionSnapshot
 import com.aliasgame.app.domain.repository.SettingsRepository
 import com.aliasgame.app.domain.repository.WordStatsRepository
 import com.aliasgame.app.domain.repository.WordsRepository
+import com.aliasgame.app.domain.usecase.GetWordsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlin.time.TimeSource
@@ -29,7 +30,7 @@ fun newGameViewModelForTest(): GameViewModel {
     }
     return GameViewModel(
         SilentSettingsRepository(),
-        TenWordsRepository(),
+        GetWordsUseCase(TenWordsRepository()),
         sessionRepository,
         NoOpWordStatsRepository(),
         TimeSource.Monotonic
