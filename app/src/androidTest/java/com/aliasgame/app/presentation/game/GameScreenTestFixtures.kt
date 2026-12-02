@@ -12,6 +12,7 @@ import com.aliasgame.app.domain.repository.WordStatsRepository
 import com.aliasgame.app.domain.repository.WordsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlin.time.TimeSource
 
 /**
  * A GameViewModel with in-memory repositories and a freshly started two-team game,
@@ -27,7 +28,11 @@ fun newGameViewModelForTest(): GameViewModel {
         )
     }
     return GameViewModel(
-        SilentSettingsRepository(), TenWordsRepository(), sessionRepository, NoOpWordStatsRepository()
+        SilentSettingsRepository(),
+        TenWordsRepository(),
+        sessionRepository,
+        NoOpWordStatsRepository(),
+        TimeSource.Monotonic
     )
 }
 
