@@ -50,8 +50,8 @@ android {
         minSdk = 24
         // Google Play requires API 36 for new apps and updates since August 31, 2026.
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // With the orchestrator below, every UI test starts in a fresh process with cleared app
