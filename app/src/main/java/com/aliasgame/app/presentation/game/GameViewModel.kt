@@ -4,13 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aliasgame.app.domain.engine.GameEngine
 import com.aliasgame.app.domain.model.GamePhase
+import com.aliasgame.app.domain.model.MILLIS_PER_SECOND
 import com.aliasgame.app.domain.model.RoundResult
 import com.aliasgame.app.domain.repository.GameSessionRepository
 import com.aliasgame.app.domain.repository.SettingsRepository
 import com.aliasgame.app.domain.repository.WordStatsRepository
-import com.aliasgame.app.domain.repository.WordsRepository
+import com.aliasgame.app.domain.usecase.GetWordsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * ViewModel for the Game screen.
@@ -29,15 +32,28 @@ import javax.inject.Inject
  * Owns the [GameEngine] for the session shown on screen. The engine is always loaded from
  * the saved session: the setup screen saves a fresh session before navigating here, and the
  * same path restores a game after process death. Game rules and phase transitions live in the
- * engine; this class only drives the one-second countdown, persists the session and turns
- * engine state into UI state.
+ * engine; this class only drives the countdown, persists the session and turns engine state
+ * into UI state.
+ *
+ * The countdown measures real elapsed time with the injected monotonic [timeSource] and reports
+ * it to the engine, which keeps the remaining time in milliseconds. Before every command the
+ * time since the last tick is counted first, so a pause in the middle of a second keeps the
+ * exact remaining time, and a late wake-up of the tick loop never adds up to drift.
+ *
+ * The session is saved after every accepted command (start, answer, pause, last word, review
+ * corrections, next round) and when the time runs out, but not on every countdown tick. A
+ * restored turn is always paused, and going to the background pauses and saves the turn, so
+ * after the process is killed in the background the game continues with the exact remaining
+ * time. Only a crash while the countdown is on screen gives the team back the seconds since
+ * the last saved event.
  */
 @HiltViewModel
 class GameViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
-    private val wordsRepository: WordsRepository,
+    private val getWords: GetWordsUseCase,
     private val sessionRepository: GameSessionRepository,
-    private val wordStatsRepository: WordStatsRepository
+    private val wordStatsRepository: WordStatsRepository,
+    private val timeSource: TimeSource
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GameUiState())
@@ -49,6 +65,9 @@ class GameViewModel @Inject constructor(
     /** `null` until the session has been loaded. */
     private var engine: GameEngine? = null
     private var timerJob: Job? = null
+
+    /** The moment up to which elapsed time is counted into the engine; `null` while stopped. */
+    private var countdownMark: TimeMark? = null
     private var sessionSaveJob: Job? = null
     private var isExiting = false
 
@@ -70,14 +89,10 @@ class GameViewModel @Inject constructor(
 
     private suspend fun loadSession() {
         val snapshot = sessionRepository.sessionSnapshot.first()
-        val loadedEngine = try {
-            snapshot?.let { GameEngine.restore(it, wordsRepository.getWords(it.language, it.packId)) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Missing word pack or an inconsistent snapshot: the game cannot be continued.
-            null
-        }
+        // A missing or empty word pack, or an inconsistent snapshot: the game cannot continue.
+        val loadedEngine = snapshot?.let { saved ->
+            getWords(saved.language, saved.packId).mapCatching { words -> GameEngine.restore(saved, words) }
+        }?.getOrNull()
         if (loadedEngine == null) {
             clearSessionAndNavigate(GameUiEffect.NavigateBack)
             return
@@ -99,7 +114,7 @@ class GameViewModel @Inject constructor(
         playSound(if (isCorrect) GameSound.CORRECT else GameSound.SKIP)
     }
 
-    fun pauseGame() = perform({ pause() }) { timerJob?.cancel() }
+    fun pauseGame() = perform({ pause() }) { stopTicking() }
 
     fun resumeGame() = perform({ resume() }) { startTicking() }
 
@@ -146,28 +161,58 @@ class GameViewModel @Inject constructor(
     /**
      * Runs an engine [command]; only when the engine accepts it (the command is valid in the
      * current phase) is the UI updated, the session saved and [onAccepted] executed.
+     *
+     * A running countdown is brought up to date first, so the command sees, and the session
+     * saves, the exact remaining time.
      */
     private inline fun perform(command: GameEngine.() -> Boolean, onAccepted: () -> Unit = {}) {
         val currentEngine = engine ?: return
-        if (isExiting || !currentEngine.command()) return
+        if (isExiting) return
+        catchUpCountdown()
+        if (!currentEngine.command()) return
         publish()
         onAccepted()
     }
 
     private fun startTicking() {
         if (timerJob?.isActive == true) return
+        countdownMark = timeSource.markNow()
         timerJob = viewModelScope.launch {
-            while (engine?.state?.phase == GamePhase.RUNNING) {
-                delay(1000)
-                val timeRanOut = engine?.tick() == true
-                publish()
-                if (timeRanOut) {
-                    playSound(GameSound.TIMER_END)
-                } else {
-                    countdownSoundFor(_uiState.value.timeRemaining)?.let(::playSound)
-                }
+            while (true) {
+                val remaining = engine?.state?.takeIf { it.phase == GamePhase.RUNNING }
+                    ?.timeRemainingMillis ?: break
+                // Wake up when the displayed second changes rather than after a fixed second:
+                // after a pause in the middle of a second the ticks stay on whole seconds, and a
+                // late wake-up only shortens the next wait.
+                delay(millisUntilNextSecond(remaining))
+                if (catchUpCountdown()) break
+                // A plain tick only updates the screen; running out of time changes the phase.
+                publish(persist = false)
+                countdownSoundFor(_uiState.value.timeRemaining)?.let(::playSound)
             }
         }
+    }
+
+    private fun stopTicking() {
+        timerJob?.cancel()
+        timerJob = null
+        countdownMark = null
+    }
+
+    /**
+     * Counts the real time since the last call into the engine.
+     * @return `true` when this ran the time out; the turn is then in LAST_WORD and saved.
+     */
+    private fun catchUpCountdown(): Boolean {
+        val mark = countdownMark ?: return false
+        val elapsedMillis = mark.elapsedNow().inWholeMilliseconds
+        // Moving the mark by whole milliseconds keeps the sub-millisecond rest for the next call.
+        countdownMark = mark + elapsedMillis.milliseconds
+        if (engine?.advanceTime(elapsedMillis) != true) return false
+        stopTicking()
+        publish()
+        playSound(GameSound.TIMER_END)
+        return true
     }
 
     private fun isGameFinished() = engine?.state?.phase == GamePhase.FINISHED
@@ -180,8 +225,8 @@ class GameViewModel @Inject constructor(
         viewModelScope.launch { _uiEffect.send(GameUiEffect.PlaySound(sound)) }
     }
 
-    /** Copies the engine state into the UI state and persists the session. */
-    private fun publish() {
+    /** Copies the engine state into the UI state and, if [persist] is set, saves the session. */
+    private fun publish(persist: Boolean = true) {
         val currentEngine = engine ?: return
         val state = currentEngine.state
         _uiState.update {
@@ -190,14 +235,14 @@ class GameViewModel @Inject constructor(
                 currentTeam = state.currentTeam,
                 currentWord = state.currentWord,
                 score = state.turnScore,
-                timeRemaining = state.timeRemaining,
+                timeRemaining = state.secondsRemaining,
                 maxTime = state.roundTime,
                 winners = state.winners,
                 allTeams = state.teams,
                 roundResults = state.roundResults
             )
         }
-        saveSession(currentEngine)
+        if (persist) saveSession(currentEngine)
     }
 
     private fun saveSession(currentEngine: GameEngine) {
@@ -226,7 +271,7 @@ class GameViewModel @Inject constructor(
     private fun clearSessionAndNavigate(effect: GameUiEffect) {
         if (isExiting) return
         isExiting = true
-        timerJob?.cancel()
+        stopTicking()
         // Leaving from the results or victory screen still counts the turn that was reviewed.
         val reviewedTurn = reviewedTurnOrNull()
 
@@ -245,6 +290,10 @@ class GameViewModel @Inject constructor(
 
         /** The last [FINAL_COUNTDOWN_SECONDS] seconds tick in a higher pitch. */
         const val FINAL_COUNTDOWN_SECONDS = 3L
+
+        /** Waits from [remainingMillis] to the next whole second of the countdown, 1..1000 ms. */
+        fun millisUntilNextSecond(remainingMillis: Long): Long =
+            (remainingMillis - 1).mod(MILLIS_PER_SECOND) + 1
 
         /** The tick for [secondsLeft] remaining seconds of a running turn, or `null` for silence. */
         fun countdownSoundFor(secondsLeft: Long): GameSound? = when (secondsLeft) {

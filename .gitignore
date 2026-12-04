@@ -1,24 +1,26 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
+# Gradle and build outputs
+.gradle/
+build/
 /captures
 .externalNativeBuild
 .cxx
-local.properties
-
-# Kotlin compiler daemon session data and crash logs
 .kotlin/
 
-# Per-developer IDE state
-/.idea/deploymentTargetSelector.xml
+# Machine-specific configuration
+local.properties
+
+# Android Studio project files. The IDE regenerates them from the Gradle build on sync.
+*.iml
+/.idea/
+
+# Release signing: keys and their passwords never go into git (see README, "Release signing")
+*.jks
+*.keystore
+keystore.properties
+
+# OS files
+.DS_Store
+Thumbs.db
 
 # Internal audit notes (kept locally, not published)
 /docs/IMPROVEMENT_ROADMAP.md

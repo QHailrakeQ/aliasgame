@@ -49,6 +49,7 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .heightIn(min = availableHeight)
                 .verticalScroll(rememberScrollState())
+                .safeDrawingPadding()
                 .padding(horizontal = GameSpacing.screenHorizontal, vertical = GameSpacing.screenVertical)
                 // Lifts the menu above the crowd at the bottom of the neon styles.
                 .padding(bottom = if (palette.isNeon && !compact) 140.dp else 0.dp),

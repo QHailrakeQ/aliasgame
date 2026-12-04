@@ -65,7 +65,7 @@ fun FinalWordDialog(
     onTeamSelected: (String?) -> Unit,
     onRequestExit: () -> Unit
 ) {
-    AlertDialog(
+    BasicAlertDialog(
         onDismissRequest = onRequestExit,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -133,7 +133,7 @@ fun FinalWordDialog(
 @Composable
 internal fun PauseOverlay(onContinue: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().blockUnderlyingTouches().background(Color.Black.copy(alpha = 0.72f)),
+        Modifier.fillMaxSize().blockUnderlyingTouches().background(Color.Black.copy(alpha = 0.72f)).safeDrawingPadding(),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -172,7 +172,7 @@ internal fun PauseOverlay(onContinue: () -> Unit) {
 @Composable
 internal fun RoundResultsOverlay(results: List<RoundResult>, teams: List<Team>, onToggleResult: (Int) -> Unit, onNextRound: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().blockUnderlyingTouches().background(GameTheme.palette.backgroundTop.copy(alpha = 0.95f)).padding(16.dp),
+        Modifier.fillMaxSize().blockUnderlyingTouches().background(GameTheme.palette.backgroundTop.copy(alpha = 0.95f)).safeDrawingPadding().padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -279,7 +279,7 @@ internal fun RoundResultsOverlay(results: List<RoundResult>, teams: List<Team>, 
 @Composable
 internal fun ReadyOverlay(teamName: String, onStart: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().blockUnderlyingTouches().background(GameTheme.palette.backgroundTop.copy(alpha = 0.9f)),
+        Modifier.fillMaxSize().blockUnderlyingTouches().background(GameTheme.palette.backgroundTop.copy(alpha = 0.9f)).safeDrawingPadding(),
         contentAlignment = Alignment.Center
     ) {
         Surface(

@@ -8,6 +8,7 @@ import com.aliasgame.app.domain.model.Word
 import com.aliasgame.app.domain.repository.GameSessionSnapshot
 import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionSnapshotCodecTest {
@@ -22,13 +23,25 @@ class SessionSnapshotCodecTest {
         settings = GameSettings(roundTime = 60, targetScore = 50),
         language = "UA",
         packId = "Easy",
-        timeRemaining = 42,
+        timeRemainingMillis = 41_250,
         phase = GamePhase.PAUSED
     )
 
     @Test
     fun `encode and decode round-trip every field`() {
         assertEquals(snapshot, SessionSnapshotCodec.decode(SessionSnapshotCodec.encode(snapshot)))
+    }
+
+    @Test
+    fun `whole seconds are still written for older app versions, rounded up`() {
+        assertTrue(SessionSnapshotCodec.encode(snapshot).contains(""""timeRemaining":42,"""))
+    }
+
+    @Test
+    fun `a snapshot without milliseconds reads its whole seconds as milliseconds`() {
+        val decoded = SessionSnapshotCodec.decode(legacy(timeRemaining = 30, isRoundOver = false))
+
+        assertEquals(30_000L, decoded.timeRemainingMillis)
     }
 
     @Test(expected = SerializationException::class)

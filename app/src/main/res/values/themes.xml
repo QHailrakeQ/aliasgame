@@ -13,7 +13,5 @@
         <item name="colorPrimaryDark">#311B92</item>
         <item name="colorAccent">#03DAC5</item>
         <item name="android:windowBackground">#0A0518</item>
-        <item name="android:statusBarColor">#0A0518</item>
-        <item name="android:navigationBarColor">#0A0518</item>
     </style>
 </resources>

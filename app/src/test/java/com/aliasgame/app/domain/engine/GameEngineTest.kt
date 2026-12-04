@@ -40,7 +40,7 @@ class GameEngineTest {
     }
 
     private fun GameEngine.runOutOfTime() {
-        repeat(settings.roundTime.toInt()) { tick() }
+        advanceTime(settings.roundTime * 1000)
         assertEquals(GamePhase.LAST_WORD, state.phase)
     }
 
@@ -255,27 +255,49 @@ class GameEngineTest {
         val engine = newEngine()
         engine.startTurn()
 
-        repeat(settings.roundTime.toInt() - 1) { assertFalse(engine.tick()) }
-        assertEquals(1L, engine.state.timeRemaining)
-        assertTrue(engine.tick())
+        assertFalse(engine.advanceTime(settings.roundTime * 1000 - 1))
+        assertEquals(1L, engine.state.timeRemainingMillis)
+        assertEquals(1L, engine.state.secondsRemaining)
+        assertTrue(engine.advanceTime(1))
 
         assertEquals(GamePhase.LAST_WORD, engine.state.phase)
-        assertFalse(engine.tick())
+        assertEquals(0L, engine.state.secondsRemaining)
+        assertFalse(engine.advanceTime(1000))
+    }
+
+    @Test
+    fun `time beyond the end of the turn is not counted below zero`() {
+        val engine = newEngine()
+        engine.startTurn()
+
+        assertTrue(engine.advanceTime(settings.roundTime * 1000 + 5_000))
+
+        assertEquals(0L, engine.state.timeRemainingMillis)
+    }
+
+    @Test
+    fun `negative elapsed time is ignored`() {
+        val engine = newEngine()
+        engine.startTurn()
+
+        assertFalse(engine.advanceTime(-500))
+
+        assertEquals(settings.roundTime * 1000, engine.state.timeRemainingMillis)
     }
 
     @Test
     fun `pausing stops the countdown and resuming continues from the same time`() {
         val engine = newEngine()
         engine.startTurn()
-        repeat(5) { engine.tick() }
+        engine.advanceTime(5_250)
 
         assertTrue(engine.pause())
-        assertFalse(engine.tick())
-        assertEquals(55L, engine.state.timeRemaining)
+        assertFalse(engine.advanceTime(1000))
+        assertEquals(54_750L, engine.state.timeRemainingMillis)
 
         assertTrue(engine.resume())
         assertEquals(GamePhase.RUNNING, engine.state.phase)
-        assertEquals(55L, engine.state.timeRemaining)
+        assertEquals(54_750L, engine.state.timeRemainingMillis)
     }
 
     @Test
@@ -336,7 +358,7 @@ class GameEngineTest {
         engine.nextRound()
         engine.startTurn()
         engine.answer(isCorrect = true)
-        repeat(15) { engine.tick() }
+        engine.advanceTime(15_400)
         engine.pause()
 
         val restored = GameEngine.restore(engine.snapshot(), words)
@@ -349,17 +371,17 @@ class GameEngineTest {
     fun `a turn that was running when saved is restored paused`() {
         val engine = newEngine()
         engine.startTurn()
-        repeat(10) { engine.tick() }
+        engine.advanceTime(10_300)
 
         val restored = GameEngine.restore(engine.snapshot(), words)
 
         assertEquals(GamePhase.PAUSED, restored.state.phase)
-        assertEquals(50L, restored.state.timeRemaining)
+        assertEquals(49_700L, restored.state.timeRemainingMillis)
     }
 
     @Test
     fun `a paused snapshot without time left is restored in last-word mode`() {
-        val snapshot = newEngine().snapshot().copy(phase = GamePhase.PAUSED, timeRemaining = 0)
+        val snapshot = newEngine().snapshot().copy(phase = GamePhase.PAUSED, timeRemainingMillis = 0)
 
         assertEquals(GamePhase.LAST_WORD, GameEngine.restore(snapshot, words).state.phase)
     }

@@ -16,7 +16,9 @@ data class GameUiState(
     val currentTeam: Team? = null,
     val currentWord: Word? = null,
     val score: Int = 0,
+    /** Remaining time of the turn in whole seconds, rounded up. */
     val timeRemaining: Long = 0,
+    /** Length of a turn in seconds. */
     val maxTime: Long = 0,
     val winners: List<Team> = emptyList(),
     val allTeams: List<Team> = emptyList(),

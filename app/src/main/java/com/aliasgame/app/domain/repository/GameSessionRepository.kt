@@ -27,6 +27,7 @@ data class GameSessionSnapshot(
     val settings: GameSettings,
     val language: String,
     val packId: String,
-    val timeRemaining: Long,
+    /** Remaining time of the current turn in milliseconds. */
+    val timeRemainingMillis: Long,
     val phase: GamePhase
 )

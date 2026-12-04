@@ -2,7 +2,6 @@ package com.aliasgame.app.presentation.settings
 
 import com.aliasgame.app.domain.model.AppStyle
 import com.aliasgame.app.domain.repository.SettingsRepository
-import com.aliasgame.app.domain.usecase.SaveSettingsUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
@@ -24,8 +23,7 @@ class SettingsViewModelTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         settingsRepository = FakeSettingsRepository()
-        val saveSettingsUseCase = SaveSettingsUseCase(settingsRepository)
-        viewModel = SettingsViewModel(settingsRepository, saveSettingsUseCase)
+        viewModel = SettingsViewModel(settingsRepository)
     }
 
     @After

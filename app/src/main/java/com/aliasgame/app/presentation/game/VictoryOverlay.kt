@@ -91,6 +91,7 @@ internal fun VictoryOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .safeDrawingPadding()
                 .padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
             Surface(

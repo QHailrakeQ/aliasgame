@@ -50,7 +50,13 @@ private data class SessionSnapshotDto(
     val settings: SessionGameSettingsDto,
     val language: String,
     val packId: String,
+    /**
+     * Remaining time in whole seconds (rounded up). Written for older app versions, and the
+     * only time field in snapshots written before [timeRemainingMillis] existed.
+     */
     val timeRemaining: Long,
+    /** Exact remaining time; absent in snapshots written before millisecond precision. */
+    val timeRemainingMillis: Long? = null,
     /** Name of the [GamePhase]; absent in snapshots written before the phase model existed. */
     val phase: String? = null,
     // Legacy fields, read only to migrate snapshots that have no `phase`.
@@ -80,7 +86,8 @@ private fun GameSessionSnapshot.toDto() = SessionSnapshotDto(
     settings = settings.toDto(),
     language = language,
     packId = packId,
-    timeRemaining = timeRemaining,
+    timeRemaining = countdownSeconds(timeRemainingMillis),
+    timeRemainingMillis = timeRemainingMillis,
     phase = phase.name
 )
 
@@ -94,7 +101,7 @@ private fun SessionSnapshotDto.toDomain() = GameSessionSnapshot(
     settings = settings.toDomain(),
     language = language,
     packId = packId,
-    timeRemaining = timeRemaining,
+    timeRemainingMillis = timeRemainingMillis ?: (timeRemaining * MILLIS_PER_SECOND),
     phase = phase?.let { name -> GamePhase.entries.firstOrNull { it.name == name } }
         ?: legacyPhase()
 )

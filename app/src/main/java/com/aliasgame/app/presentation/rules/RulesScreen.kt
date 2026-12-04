@@ -37,6 +37,7 @@ fun RulesScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .padding(horizontal = GameSpacing.screenHorizontal),
             verticalArrangement = Arrangement.spacedBy(GameSpacing.cardGap),
             contentPadding = PaddingValues(

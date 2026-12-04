@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.aliasgame.app.domain.model.AppLanguages
 import com.aliasgame.app.domain.model.AppStyle
 import com.aliasgame.app.domain.repository.SettingsRepository
-import com.aliasgame.app.domain.usecase.SaveSettingsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,8 +24,7 @@ data class SettingsUiState(
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val settingsRepository: SettingsRepository,
-    private val saveSettingsUseCase: SaveSettingsUseCase
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -70,22 +68,22 @@ class SettingsViewModel @Inject constructor(
         // AppLocalesMetadataHolderService (autoStoreLocales) declared in the manifest.
         val appLocale = LocaleListCompat.forLanguageTags(AppLanguages.toLanguageTag(language))
         AppCompatDelegate.setApplicationLocales(appLocale)
-        viewModelScope.launch { saveSettingsUseCase.saveLanguage(language) }
+        viewModelScope.launch { settingsRepository.saveLanguage(language) }
         return true
     }
 
     fun onSoundToggled(enabled: Boolean) {
-        viewModelScope.launch { saveSettingsUseCase.saveSoundEnabled(enabled) }
+        viewModelScope.launch { settingsRepository.saveSoundEnabled(enabled) }
     }
 
     fun onVibrationToggled(enabled: Boolean) {
-        viewModelScope.launch { saveSettingsUseCase.saveVibrationEnabled(enabled) }
+        viewModelScope.launch { settingsRepository.saveVibrationEnabled(enabled) }
     }
 
     /** Stores [style]; the whole app follows it as soon as it is saved. */
     fun onStyleSelected(style: AppStyle) {
         if (_uiState.value.appStyle == style) return
         _uiState.update { it.copy(appStyle = style) }
-        viewModelScope.launch { saveSettingsUseCase.saveAppStyle(style) }
+        viewModelScope.launch { settingsRepository.saveAppStyle(style) }
     }
 }

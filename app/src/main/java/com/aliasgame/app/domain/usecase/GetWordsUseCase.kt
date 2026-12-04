@@ -8,8 +8,11 @@ import javax.inject.Inject
 class EmptyWordPackException : Exception()
 
 /**
- * Use case to fetch words for a specific language and pack.
- * Includes validation to ensure the game doesn't start with an empty dictionary.
+ * The words of a pack, for every caller that starts or continues a game.
+ *
+ * A game cannot be played without words, so an empty pack is reported as
+ * [EmptyWordPackException] instead of an empty list. Errors of the repository are returned as
+ * a failed [Result]; cancellation is passed on.
  */
 class GetWordsUseCase @Inject constructor(
     private val repository: WordsRepository

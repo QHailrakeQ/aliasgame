@@ -4,7 +4,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -28,7 +27,7 @@ fun Modifier.neonGlow(color: Color, cornerRadius: Dp, glowRadius: Dp = 14.dp): M
     if (color.alpha == 0f) return this
     return drawBehind {
         val radius = cornerRadius.toPx()
-        val paint = Paint().asFrameworkPaint().apply {
+        val paint = android.graphics.Paint().apply {
             isAntiAlias = true
             this.color = android.graphics.Color.TRANSPARENT
             setShadowLayer(glowRadius.toPx(), 0f, 0f, color.toArgb())

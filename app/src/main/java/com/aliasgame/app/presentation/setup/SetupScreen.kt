@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliasgame.app.R
 import com.aliasgame.app.domain.model.TeamNameError
@@ -94,14 +94,18 @@ fun SetupScreen(
         }
     }
 
+    // The background fills the whole window behind the system bars; the scaffold pads the
+    // content and places the snackbar inside the safe area, above the keyboard too.
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = Color.Transparent
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.safeDrawing
     ) { padding ->
-        PartyBackground(modifier = Modifier.padding(padding)) {
+        PartyBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(padding)
                 .padding(horizontal = GameSpacing.screenHorizontal)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(GameSpacing.section)
